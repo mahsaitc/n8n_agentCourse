@@ -1,0 +1,833 @@
+{
+  "name": "شکارچی تخفیف دیجی‌کالا",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1520,
+        -432
+      ],
+      "id": "b4cedbde-2a89-4371-b125-6c4eff5a89db",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "url": "https://api.digikala.com/amazing/v1/page/0",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": " application/json, text/plain, */*"
+            },
+            {
+              "name": "Referer",
+              "value": "https://www.digikala.com/incredible-offers/"
+            },
+            {
+              "name": "Origin",
+              "value": "https://www.digikala.com"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -512,
+        0
+      ],
+      "id": "d54d01ec-f7f8-4750-b797-bacfe672b835",
+      "name": "03a - HTTP | Get cookie1",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://api.digikala.com/amazing/v1/page/0",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "Accept: application/json, text/plain, */*"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "fa-IR,fa;q=0.9,en;q=0.8"
+            },
+            {
+              "name": "Referer",
+              "value": "https://www.digikala.com/incredible-offers/"
+            },
+            {
+              "name": "Cookie",
+              "value": "={{ $json.headers[\"set-cookie\"][0].split(\";\")[0] }}"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -288,
+        0
+      ],
+      "id": "5c5fa6ee-35af-4647-8809-b66f5c8f1860",
+      "name": "03b - HTTP | Get products"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1fad94e8-774b-470e-95c3-33a4d0095de1",
+              "name": "products",
+              "value": "={{ ($json.data?.widgets ?? []).flatMap(w => w.data?.widgets ?? []).filter(x => x.type === \"product\").map(x => x.data) }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "ae231684-692e-4e10-8269-7563b50e5bb5",
+      "name": "04 - Set products"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "products",
+        "options": {
+          "destinationFieldName": "product"
+        }
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        0
+      ],
+      "id": "96a07914-c18e-4f58-933e-e04176ea5b90",
+      "name": "5- Split Out Products"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "class_dk_easy_offers",
+        "columns": {
+          "column": [
+            {
+              "name": "product_id",
+              "type": "number"
+            },
+            {
+              "name": "title"
+            },
+            {
+              "name": "price_toman",
+              "type": "number"
+            },
+            {
+              "name": "discount_percent",
+              "type": "number"
+            },
+            {
+              "name": "rating",
+              "type": "number"
+            },
+            {
+              "name": "product_url"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -1184,
+        0
+      ],
+      "id": "b2c0cd6a-6656-4ee3-8626-6116e082838b",
+      "name": "01 - Data Table | Create if missing"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "gQClJebmxp2JUbTa",
+          "mode": "list",
+          "cachedResultName": "class_dk_easy_offers",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/gQClJebmxp2JUbTa"
+        },
+        "matchType": "allConditions",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        832,
+        0
+      ],
+      "id": "a02f4d30-3ab5-4542-b679-1f9df5d6bff8",
+      "name": "08 Read products",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8dba59dc-26e1-4ccb-9aeb-fb3c1473481f",
+              "name": "product_id",
+              "value": "={{ Number($json.product?.id ?? 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "64c3dfcf-ac24-4bf8-b38e-a6cfc6f53e8c",
+              "name": "title",
+              "value": "={{ String($json.product?.title_fa ?? $json.product?.title ?? \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "2b4b97d9-3713-410c-9a2b-cabe400b814a",
+              "name": "price_toman",
+              "value": "={{ Number($json.product?.price?.selling_price ?? 0) / 10 }}",
+              "type": "number"
+            },
+            {
+              "id": "707db14d-9af3-4580-b2a6-00b9dd77a62a",
+              "name": "discount_percent",
+              "value": "={{ Number($json.product?.price?.discount_percent ?? 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "075507c5-8885-423a-a4bc-79fbc5c549db",
+              "name": "rating",
+              "value": "={{ Number($json.product?.rating?.rate ?? 0) / 20 }}",
+              "type": "number"
+            },
+            {
+              "id": "9d2849ac-d5bc-40e9-ae96-0b3c10d5f500",
+              "name": "product_url",
+              "value": "={{ \"https://www.digikala.com/product/dkp-\" + String($json.product?.id ?? \"\") + \"/\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        384,
+        0
+      ],
+      "id": "8aa4b387-3322-4d31-84b8-25912f7767b5",
+      "name": "06- set product fields"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "gQClJebmxp2JUbTa",
+          "mode": "list",
+          "cachedResultName": "class_dk_easy_offers",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/gQClJebmxp2JUbTa"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "product_id",
+              "keyValue": "={{ $json.product_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.title }}",
+            "product_id": "={{ $json.product_id }}",
+            "price_toman": "={{ $json.price_toman }}",
+            "discount_percent": "={{ $json.discount_percent }}",
+            "rating": "={{ $json.rating }}",
+            "product_url": "={{ $json.product_url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "price_toman",
+              "displayName": "price_toman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_percent",
+              "displayName": "discount_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_url",
+              "displayName": "product_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        0
+      ],
+      "id": "394ffb90-e861-42ad-8800-2f9eb14f121d",
+      "name": "7- Upsert row(s)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "858494c4-17d0-4ad9-b3df-a8e644172e2e",
+              "leftValue": "={{ Number($json.price_toman) }}",
+              "rightValue": "={{ Number($(\"02 - Set | Budget and Bale ID\").first().json.budget_toman) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            },
+            {
+              "id": "ce165a23-a470-43aa-a9b2-f60bfc1ebb67",
+              "leftValue": "={{ Number($json.price_toman) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        1056,
+        0
+      ],
+      "id": "a1ab1d24-dbe5-4167-b9f7-e33d9e69f615",
+      "name": "09 Filter",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "85c91ac8-cb2c-4e10-8a03-c4aab3c1e80a",
+              "name": "alert_threshold_pct",
+              "value": "2",
+              "type": "string"
+            },
+            {
+              "id": "af2d0f1a-5655-43d5-b1a4-bd568bbca5f7",
+              "name": "budget_toman",
+              "value": 10000000,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -736,
+        0
+      ],
+      "id": "ba82067d-f520-41c6-b0f8-c4f756d7ecba",
+      "name": "02 - Set | Budget and Bale ID"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "products",
+        "include": "specifiedFields",
+        "fieldsToInclude": "product_id,title,price_toman,discount_percent,rating,product_url",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        0
+      ],
+      "id": "6386afcb-88ed-4a6d-8812-b8b379259a34",
+      "name": "10 - Aggregate | Products list"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"بودجه (تومان): \" + $(\"02 - Set | Budget and Bale ID\").first().json.budget_toman + \"\\nفهرست محصولات:\\n\" + JSON.stringify(($json.products ?? []).filter(p => p.product_id)) }}",
+        "options": {
+          "systemMessage": "// n8n Code node 12 — Build the Bale message for the Digikala discount hunter\n// Mode: Run Once for All Items\n// Numbers (price, discount, rating, link) always come from verified table data.\n// The AI only supplies short interpretive sentences, so it cannot invent prices.\n\nconst cfg = $('02 - Set | Budget and Bale ID').first().json;\nconst budget = Number(cfg.budget_toman);\nif (!Number.isFinite(budget) || budget <= 0) throw new Error('Invalid budget_toman in node 02.');\n\n// Products that passed the budget filter (from the Aggregate node)\nconst agg = $('10 - Aggregate | Products list').first().json;\nconst products = (agg.products ?? [])\n  .filter(p => p && p.product_id && Number(p.price_toman) > 0)\n  .map(p => ({\n    id: Number(p.product_id),\n    title: String(p.title ?? '').trim(),\n    price: Number(p.price_toman),\n    discount: Number(p.discount_percent ?? 0),\n    rating: Number(p.rating ?? 0),\n    url: String(p.product_url ?? '')\n  }))\n  .filter(p => p.price <= budget);\nconst byId = new Map(products.map(p => [p.id, p]));\n\n// AI answer\nconst raw = $input.first()?.json ?? {};\nconst generated = String(raw.output ?? raw.text ?? '').trim();\nif (!generated) throw new Error('AI Agent returned no response. Check the model credential.');\n\nconst money = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });\nconst dec = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });\nconst hasDigits = s => /[0-9۰-۹٠-٩]/.test(s);\nconst clean = (s, max) => {\n  const t = String(s ?? '').replace(/\\s+/g, ' ').trim();\n  return t && t.length <= max && !hasDigits(t) ? t : '';\n};\n\n// Parse the AI JSON (tolerates ```json fences)\nlet ai = null;\ntry {\n  const text = generated.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\n  ai = JSON.parse(text);\n} catch (_) { /* fall back to deterministic picks below */ }\n\n// Verdict codes -> labels; verified data can only lower the verdict, never raise it\nconst verdictLabel = { good: '✅ با اطلاعات موجود ارزش خرید دارد', ok: '🟡 قابل قبول؛ پیش از خرید مقایسه کنید', caution: '⚠️ اطلاعات کافی نیست؛ با احتیاط' };\nconst rank = { caution: 0, ok: 1, good: 2 };\nconst capVerdict = (v, p) => {\n  let r = rank[v] ?? 1;\n  if (!(p.rating > 0)) r = Math.min(r, 0);       // no rating recorded\n  else if (p.rating < 4) r = Math.min(r, 1);     // moderate rating\n  return ['caution', 'ok', 'good'][r];\n};\nconst factReason = p => `تخفیف ${money.format(p.discount)}٪ و ` + (p.rating > 0 ? `امتیاز ${dec.format(p.rating)} از ۵ ثبت شده است.` : 'هنوز امتیازی ثبت نشده است.');\n\nlet picks = [];\nif (ai && Array.isArray(ai.picks)) {\n  const used = new Set();\n  for (const pk of ai.picks) {\n    const p = byId.get(Number(pk?.product_id));\n    if (!p || used.has(p.id)) continue; // unknown id (invented) or duplicate\n    used.add(p.id);\n    picks.push({\n      p,\n      reason: clean(pk.reason, 140) || factReason(p),\n      advantage: clean(pk.advantage, 140),\n      verdict: capVerdict(String(pk.verdict ?? 'ok').toLowerCase(), p)\n    });\n    if (picks.length === 3) break;\n  }\n}\n// AI unusable: deterministic fallback by discount, penalising weak/missing ratings\nconst usedFallback = !(ai && Array.isArray(ai.picks));\nif (usedFallback && products.length) {\n  const score = p => p.discount * (p.rating >= 3.5 ? 1 : p.rating > 0 ? 0.5 : 0.3);\n  picks = [...products].sort((a, b) => score(b) - score(a)).slice(0, 3)\n    .map(p => ({ p, reason: factReason(p), advantage: '', verdict: capVerdict('ok', p) }));\n}\nconst note = ai ? clean(ai.note, 200) : '';\n\n// Cheapest item above budget (for the \"nothing fits\" case); optional\nlet cheapestAbove = null;\ntry {\n  const all = $('08 - Read products').all().map(i => i.json)\n    .filter(r => r && r.product_id && Number(r.price_toman) > budget);\n  if (all.length) cheapestAbove = all.reduce((a, b) => Number(a.price_toman) <= Number(b.price_toman) ? a : b);\n} catch (_) {}\n\nconst checkedLabel = new Date().toLocaleString('fa-IR', { timeZone: 'Asia/Tehran', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });\nconst medals = ['🥇', '🥈', '🥉'];\nconst lines = [\n  '🛒 شکارچی تخفیف دیجی‌کالا',\n  '🤖 پیشنهاد هوشمند خرید',\n  '',\n  `💰 بودجه شما: ${money.format(budget)} تومان`,\n  `📦 تعداد کالاهای مناسب این بودجه: ${money.format(products.length)}`,\n  ''\n];\nif (picks.length) {\n  picks.forEach((k, i) => {\n    lines.push(\n      `${medals[i]} ${money.format(i + 1)}) ${k.p.title.slice(0, 90)}`,\n      `💵 قیمت: ${money.format(k.p.price)} تومان | 🏷️ تخفیف: ${money.format(k.p.discount)}٪`,\n      `⭐ امتیاز: ${k.p.rating > 0 ? dec.format(k.p.rating) + ' از ۵' : 'ثبت نشده'}`,\n      `🧠 دلیل انتخاب: ${k.reason}`\n    );\n    if (k.advantage) lines.push(`🆚 مزیت نسبت به بقیه: ${k.advantage}`);\n    lines.push(verdictLabel[k.verdict], `🔗 ${k.p.url}`, '');\n  });\n} else {\n  lines.push('😕 در حال حاضر کالایی با این بودجه در فهرست شگفت‌انگیز پیدا نشد.');\n  if (cheapestAbove) {\n    const gap = Number(cheapestAbove.price_toman) - budget;\n    lines.push(\n      '',\n      '💡 راهکار جایگزین:',\n      `ارزان‌ترین گزینه فعلی ${money.format(Number(cheapestAbove.price_toman))} تومان است (${money.format(gap)} تومان بالاتر از بودجه شما):`,\n      String(cheapestAbove.title ?? '').slice(0, 90),\n      `🔗 ${cheapestAbove.product_url}`\n    );\n  }\n  lines.push('', '💡 می‌توانید بودجه را کمی افزایش دهید یا منتظر تخفیف‌های بعدی بمانید.', '');\n}\nif (note) lines.push(`📝 نکته: ${note}`, '');\nlines.push(\n  `🕘 زمان بررسی (تهران): ${checkedLabel}`,\n  '🌐 منبع: https://www.digikala.com/incredible-offers/',\n  '',\n  '⚠️ تخفیف بالا لزوماً به معنی ارزش خرید نیست. پیش از خرید، قیمت و موجودی را در سایت بررسی کنید.'\n);\n\nconst message = lines.join('\\n');\nif (message.length > 3900) throw new Error('Generated Bale message exceeds safe length.');\n\nreturn [{ json: {\n  sendable: true,\n  ai_report: message,\n  budget_toman: budget,\n  candidates: products.length,\n  picks_count: picks.length,\n  ai_json_ok: !usedFallback\n} }];"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1504,
+        0
+      ],
+      "id": "7d5e1e32-6ef3-4089-9ec7-26c175a9be63",
+      "name": "11 - AI Agent | Recommend"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1584,
+        240
+      ],
+      "id": "a29ee106-4dc2-447e-92bd-438fb8806d8e",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "hmPf986im8SLBwK6",
+          "name": "avalai"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"02 - Set | Budget and Bale ID\").first().json.bale_chat_id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1408,
+        336
+      ],
+      "id": "d18978e7-63ba-4dbc-8a99-3a5d2780c7d8",
+      "name": "12 - Telegram | Send to Bale",
+      "webhookId": "2c4230e0-e3cc-4f0a-bddb-acf368339927",
+      "credentials": {
+        "telegramApi": {
+          "id": "XSVaaWgtWpVMDgIv",
+          "name": "dollar_report"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node 12 — Prepare the Bale message for the Digikala discount hunter\n// Mode: Run Once for All Items\n// Numbers (price, discount, rating, link) always come from verified table data.\n// The AI only supplies short interpretive sentences, so it cannot invent prices.\n\nconst cfg = $('02 - Set | Budget and Bale ID').first().json;\nconst budget = Number(cfg.budget_toman);\nif (!Number.isFinite(budget) || budget <= 0) throw new Error('Invalid budget_toman in node 02.');\n\n// Products that passed the budget filter (from the Aggregate node)\nconst agg = $('10 - Aggregate | Products list').first().json;\nconst products = (agg.products ?? [])\n  .filter(p => p && p.product_id && Number(p.price_toman) > 0)\n  .map(p => ({\n    id: Number(p.product_id),\n    title: String(p.title ?? '').trim(),\n    price: Number(p.price_toman),\n    discount: Number(p.discount_percent ?? 0),\n    rating: Number(p.rating ?? 0),\n    url: String(p.product_url ?? '')\n  }))\n  .filter(p => p.price <= budget);\nconst byId = new Map(products.map(p => [p.id, p]));\n\n// AI answer\nconst raw = $input.first()?.json ?? {};\nconst generated = String(raw.output ?? raw.text ?? '').trim();\nif (!generated) throw new Error('AI Agent returned no response. Check the model credential.');\n\nconst money = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });\nconst dec = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });\nconst hasDigits = s => /[0-9۰-۹٠-٩]/.test(s);\nconst clean = (s, max) => {\n  const t = String(s ?? '').replace(/\\s+/g, ' ').trim();\n  return t && t.length <= max && !hasDigits(t) ? t : '';\n};\n\n// Parse the AI JSON (tolerates ```json fences)\nlet ai = null;\ntry {\n  const text = generated.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\n  ai = JSON.parse(text);\n} catch (_) { /* fall back to deterministic picks below */ }\n\n// Verdict codes -> labels; verified data can only lower the verdict, never raise it\nconst verdictLabel = { good: '✅ با اطلاعات موجود ارزش خرید دارد', ok: '🟡 قابل قبول؛ پیش از خرید مقایسه کنید', caution: '⚠️ اطلاعات کافی نیست؛ با احتیاط' };\nconst rank = { caution: 0, ok: 1, good: 2 };\nconst capVerdict = (v, p) => {\n  let r = rank[v] ?? 1;\n  if (!(p.rating > 0)) r = Math.min(r, 0);       // no rating recorded\n  else if (p.rating < 4) r = Math.min(r, 1);     // moderate rating\n  return ['caution', 'ok', 'good'][r];\n};\nconst factReason = p => `تخفیف ${money.format(p.discount)}٪ و ` + (p.rating > 0 ? `امتیاز ${dec.format(p.rating)} از ۵ ثبت شده است.` : 'هنوز امتیازی ثبت نشده است.');\n\nlet picks = [];\nif (ai && Array.isArray(ai.picks)) {\n  const used = new Set();\n  for (const pk of ai.picks) {\n    const p = byId.get(Number(pk?.product_id));\n    if (!p || used.has(p.id)) continue; // unknown id (invented) or duplicate\n    used.add(p.id);\n    picks.push({\n      p,\n      reason: clean(pk.reason, 140) || factReason(p),\n      advantage: clean(pk.advantage, 140),\n      verdict: capVerdict(String(pk.verdict ?? 'ok').toLowerCase(), p)\n    });\n    if (picks.length === 3) break;\n  }\n}\n// AI unusable: deterministic fallback by discount, penalising weak/missing ratings\nconst usedFallback = !(ai && Array.isArray(ai.picks));\nif (usedFallback && products.length) {\n  const score = p => p.discount * (p.rating >= 3.5 ? 1 : p.rating > 0 ? 0.5 : 0.3);\n  picks = [...products].sort((a, b) => score(b) - score(a)).slice(0, 3)\n    .map(p => ({ p, reason: factReason(p), advantage: '', verdict: capVerdict('ok', p) }));\n}\nconst note = ai ? clean(ai.note, 200) : '';\n\n// Cheapest item above budget (for the \"nothing fits\" case); optional\nlet cheapestAbove = null;\ntry {\n  const all = $('08 - Read products').all().map(i => i.json)\n    .filter(r => r && r.product_id && Number(r.price_toman) > budget);\n  if (all.length) cheapestAbove = all.reduce((a, b) => Number(a.price_toman) <= Number(b.price_toman) ? a : b);\n} catch (_) {}\n\nconst checkedLabel = new Date().toLocaleString('fa-IR', { timeZone: 'Asia/Tehran', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });\nconst medals = ['🥇', '🥈', '🥉'];\nconst lines = [\n  '🛒 شکارچی تخفیف دیجی‌کالا',\n  '🤖 پیشنهاد هوشمند خرید',\n  '',\n  `💰 بودجه شما: ${money.format(budget)} تومان`,\n  `📦 تعداد کالاهای مناسب این بودجه: ${money.format(products.length)}`,\n  ''\n];\nif (picks.length) {\n  picks.forEach((k, i) => {\n    lines.push(\n      `${medals[i]} ${money.format(i + 1)}) ${k.p.title.slice(0, 90)}`,\n      `💵 قیمت: ${money.format(k.p.price)} تومان | 🏷️ تخفیف: ${money.format(k.p.discount)}٪`,\n      `⭐ امتیاز: ${k.p.rating > 0 ? dec.format(k.p.rating) + ' از ۵' : 'ثبت نشده'}`,\n      `🧠 دلیل انتخاب: ${k.reason}`\n    );\n    if (k.advantage) lines.push(`🆚 مزیت نسبت به بقیه: ${k.advantage}`);\n    lines.push(verdictLabel[k.verdict], `🔗 ${k.p.url}`, '');\n  });\n} else {\n  lines.push('😕 در حال حاضر کالایی با این بودجه در فهرست شگفت‌انگیز پیدا نشد.');\n  if (cheapestAbove) {\n    const gap = Number(cheapestAbove.price_toman) - budget;\n    lines.push(\n      '',\n      '💡 راهکار جایگزین:',\n      `ارزان‌ترین گزینه فعلی ${money.format(Number(cheapestAbove.price_toman))} تومان است (${money.format(gap)} تومان بالاتر از بودجه شما):`,\n      String(cheapestAbove.title ?? '').slice(0, 90),\n      `🔗 ${cheapestAbove.product_url}`\n    );\n  }\n  lines.push('', '💡 می‌توانید بودجه را کمی افزایش دهید یا منتظر تخفیف‌های بعدی بمانید.', '');\n}\nif (note) lines.push(`📝 نکته: ${note}`, '');\nlines.push(\n  `🕘 زمان بررسی (تهران): ${checkedLabel}`,\n  '🌐 منبع: https://www.digikala.com/incredible-offers/',\n  '',\n  '⚠️ تخفیف بالا لزوماً به معنی ارزش خرید نیست. پیش از خرید، قیمت و موجودی را در سایت بررسی کنید.'\n);\n\nconst message = lines.join('\\n');\nif (message.length > 3900) throw new Error('Generated Bale message exceeds safe length.');\n\nreturn [{ json: {\n  sendable: true,\n  run_id: new Date().toISOString(),\n  send_status: 'pending',\n  ai_report: message,\n  budget_toman: budget,\n  candidates: products.length,\n  picks_count: picks.length,\n  ai_json_ok: !usedFallback\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1856,
+        0
+      ],
+      "id": "099eaed2-9308-4d57-b428-946d5aa0732d",
+      "name": "12 - Prepare Bale Message"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "K6cozm0b3XAL2pCt",
+          "mode": "list",
+          "cachedResultName": "bale_subscribers",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/K6cozm0b3XAL2pCt"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "keyValue": "active"
+            }
+          ]
+        },
+        "limit": 5
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2080,
+        0
+      ],
+      "id": "6eb9afb4-bc0e-4357-a660-ed7ea5d82282",
+      "name": "Get row(s)"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": " digikala_bale_message_log",
+        "columns": {
+          "column": [
+            {
+              "name": "run_id"
+            },
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "budget_toman",
+              "type": "number"
+            },
+            {
+              "name": "ai_report"
+            },
+            {
+              "name": "send_status"
+            },
+            {
+              "name": "sent_at"
+            },
+            {
+              "name": "error_message"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -960,
+        0
+      ],
+      "id": "989c26b7-fc17-47bc-9d17-c588b6d7092e",
+      "name": "02a - digikala_bale_message_log"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1296,
+        -432
+      ],
+      "id": "c065d224-5598-426f-8d01-e33de43188b5",
+      "name": "00 - Schedule | Refresh offers"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        []
+      ]
+    },
+    "03a - HTTP | Get cookie1": {
+      "main": [
+        [
+          {
+            "node": "03b - HTTP | Get products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03b - HTTP | Get products": {
+      "main": [
+        [
+          {
+            "node": "04 - Set products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 - Set products": {
+      "main": [
+        [
+          {
+            "node": "5- Split Out Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5- Split Out Products": {
+      "main": [
+        [
+          {
+            "node": "06- set product fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 - Data Table | Create if missing": {
+      "main": [
+        [
+          {
+            "node": "02a - digikala_bale_message_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06- set product fields": {
+      "main": [
+        [
+          {
+            "node": "7- Upsert row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7- Upsert row(s)": {
+      "main": [
+        []
+      ]
+    },
+    "02 - Set | Budget and Bale ID": {
+      "main": [
+        [
+          {
+            "node": "03a - HTTP | Get cookie1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 Read products": {
+      "main": [
+        [
+          {
+            "node": "09 Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09 Filter": {
+      "main": [
+        [
+          {
+            "node": "10 - Aggregate | Products list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10 - Aggregate | Products list": {
+      "main": [
+        [
+          {
+            "node": "11 - AI Agent | Recommend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "11 - AI Agent | Recommend",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11 - AI Agent | Recommend": {
+      "main": [
+        [
+          {
+            "node": "12 - Prepare Bale Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12 - Telegram | Send to Bale": {
+      "main": [
+        []
+      ]
+    },
+    "12 - Prepare Bale Message": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        []
+      ]
+    },
+    "02a - digikala_bale_message_log": {
+      "main": [
+        [
+          {
+            "node": "02 - Set | Budget and Bale ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "d2d783be-2b16-4dfb-bcb5-68ce966b1f76",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8c9ede47b845c857073d183a5bab56d27c163bd53edc166a405cf44747b960aa"
+  },
+  "nodeGroups": [],
+  "id": "NNylt2idPash7Hvd",
+  "tags": []
+}

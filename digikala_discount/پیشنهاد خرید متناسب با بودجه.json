@@ -1,0 +1,1074 @@
+{
+  "name": "پیشنهاد خرید متناسب با بودجه",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"بودجه (تومان): \" + $(\"02 - Set | Budget and Bale ID\").first().json.budget_toman + \"\\nفهرست محصولات:\\n\" + JSON.stringify(($json.products ?? []).filter(p => p.product_id)) }}",
+        "options": {
+          "systemMessage": "// n8n Code node 12 — Build the Bale message for the Digikala discount hunter\n// Mode: Run Once for All Items\n// Numbers (price, discount, rating, link) always come from verified table data.\n// The AI only supplies short interpretive sentences, so it cannot invent prices.\n\nconst cfg = $('02 - Set | Budget and Bale ID').first().json;\nconst budget = Number(cfg.budget_toman);\nif (!Number.isFinite(budget) || budget <= 0) throw new Error('Invalid budget_toman in node 02.');\n\n// Products that passed the budget filter (from the Aggregate node)\nconst agg = $('10 - Aggregate | Products list').first().json;\nconst products = (agg.products ?? [])\n  .filter(p => p && p.product_id && Number(p.price_toman) > 0)\n  .map(p => ({\n    id: Number(p.product_id),\n    title: String(p.title ?? '').trim(),\n    price: Number(p.price_toman),\n    discount: Number(p.discount_percent ?? 0),\n    rating: Number(p.rating ?? 0),\n    url: String(p.product_url ?? '')\n  }))\n  .filter(p => p.price <= budget);\nconst byId = new Map(products.map(p => [p.id, p]));\n\n// AI answer\nconst raw = $input.first()?.json ?? {};\nconst generated = String(raw.output ?? raw.text ?? '').trim();\nif (!generated) throw new Error('AI Agent returned no response. Check the model credential.');\n\nconst money = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });\nconst dec = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });\nconst hasDigits = s => /[0-9۰-۹٠-٩]/.test(s);\nconst clean = (s, max) => {\n  const t = String(s ?? '').replace(/\\s+/g, ' ').trim();\n  return t && t.length <= max && !hasDigits(t) ? t : '';\n};\n\n// Parse the AI JSON (tolerates ```json fences)\nlet ai = null;\ntry {\n  const text = generated.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '').trim();\n  ai = JSON.parse(text);\n} catch (_) { /* fall back to deterministic picks below */ }\n\n// Verdict codes -> labels; verified data can only lower the verdict, never raise it\nconst verdictLabel = { good: '✅ با اطلاعات موجود ارزش خرید دارد', ok: '🟡 قابل قبول؛ پیش از خرید مقایسه کنید', caution: '⚠️ اطلاعات کافی نیست؛ با احتیاط' };\nconst rank = { caution: 0, ok: 1, good: 2 };\nconst capVerdict = (v, p) => {\n  let r = rank[v] ?? 1;\n  if (!(p.rating > 0)) r = Math.min(r, 0);       // no rating recorded\n  else if (p.rating < 4) r = Math.min(r, 1);     // moderate rating\n  return ['caution', 'ok', 'good'][r];\n};\nconst factReason = p => `تخفیف ${money.format(p.discount)}٪ و ` + (p.rating > 0 ? `امتیاز ${dec.format(p.rating)} از ۵ ثبت شده است.` : 'هنوز امتیازی ثبت نشده است.');\n\nlet picks = [];\nif (ai && Array.isArray(ai.picks)) {\n  const used = new Set();\n  for (const pk of ai.picks) {\n    const p = byId.get(Number(pk?.product_id));\n    if (!p || used.has(p.id)) continue; // unknown id (invented) or duplicate\n    used.add(p.id);\n    picks.push({\n      p,\n      reason: clean(pk.reason, 140) || factReason(p),\n      advantage: clean(pk.advantage, 140),\n      verdict: capVerdict(String(pk.verdict ?? 'ok').toLowerCase(), p)\n    });\n    if (picks.length === 3) break;\n  }\n}\n// AI unusable: deterministic fallback by discount, penalising weak/missing ratings\nconst usedFallback = !(ai && Array.isArray(ai.picks));\nif (usedFallback && products.length) {\n  const score = p => p.discount * (p.rating >= 3.5 ? 1 : p.rating > 0 ? 0.5 : 0.3);\n  picks = [...products].sort((a, b) => score(b) - score(a)).slice(0, 3)\n    .map(p => ({ p, reason: factReason(p), advantage: '', verdict: capVerdict('ok', p) }));\n}\nconst note = ai ? clean(ai.note, 200) : '';\n\n// Cheapest item above budget (for the \"nothing fits\" case); optional\nlet cheapestAbove = null;\ntry {\n  const all = $('08 - Read products').all().map(i => i.json)\n    .filter(r => r && r.product_id && Number(r.price_toman) > budget);\n  if (all.length) cheapestAbove = all.reduce((a, b) => Number(a.price_toman) <= Number(b.price_toman) ? a : b);\n} catch (_) {}\n\nconst checkedLabel = new Date().toLocaleString('fa-IR', { timeZone: 'Asia/Tehran', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });\nconst medals = ['🥇', '🥈', '🥉'];\nconst lines = [\n  '🛒 شکارچی تخفیف دیجی‌کالا',\n  '🤖 پیشنهاد هوشمند خرید',\n  '',\n  `💰 بودجه شما: ${money.format(budget)} تومان`,\n  `📦 تعداد کالاهای مناسب این بودجه: ${money.format(products.length)}`,\n  ''\n];\nif (picks.length) {\n  picks.forEach((k, i) => {\n    lines.push(\n      `${medals[i]} ${money.format(i + 1)}) ${k.p.title.slice(0, 90)}`,\n      `💵 قیمت: ${money.format(k.p.price)} تومان | 🏷️ تخفیف: ${money.format(k.p.discount)}٪`,\n      `⭐ امتیاز: ${k.p.rating > 0 ? dec.format(k.p.rating) + ' از ۵' : 'ثبت نشده'}`,\n      `🧠 دلیل انتخاب: ${k.reason}`\n    );\n    if (k.advantage) lines.push(`🆚 مزیت نسبت به بقیه: ${k.advantage}`);\n    lines.push(verdictLabel[k.verdict], `🔗 ${k.p.url}`, '');\n  });\n} else {\n  lines.push('😕 در حال حاضر کالایی با این بودجه در فهرست شگفت‌انگیز پیدا نشد.');\n  if (cheapestAbove) {\n    const gap = Number(cheapestAbove.price_toman) - budget;\n    lines.push(\n      '',\n      '💡 راهکار جایگزین:',\n      `ارزان‌ترین گزینه فعلی ${money.format(Number(cheapestAbove.price_toman))} تومان است (${money.format(gap)} تومان بالاتر از بودجه شما):`,\n      String(cheapestAbove.title ?? '').slice(0, 90),\n      `🔗 ${cheapestAbove.product_url}`\n    );\n  }\n  lines.push('', '💡 می‌توانید بودجه را کمی افزایش دهید یا منتظر تخفیف‌های بعدی بمانید.', '');\n}\nif (note) lines.push(`📝 نکته: ${note}`, '');\nlines.push(\n  `🕘 زمان بررسی (تهران): ${checkedLabel}`,\n  '🌐 منبع: https://www.digikala.com/incredible-offers/',\n  '',\n  '⚠️ تخفیف بالا لزوماً به معنی ارزش خرید نیست. پیش از خرید، قیمت و موجودی را در سایت بررسی کنید.'\n);\n\nconst message = lines.join('\\n');\nif (message.length > 3900) throw new Error('Generated Bale message exceeds safe length.');\n\nreturn [{ json: {\n  sendable: true,\n  ai_report: message,\n  budget_toman: budget,\n  candidates: products.length,\n  picks_count: picks.length,\n  ai_json_ok: !usedFallback\n} }];"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        896,
+        112
+      ],
+      "id": "64729050-9e42-4923-ac27-1d7376c3113c",
+      "name": "11 - AI Agent | Recommend"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        912,
+        336
+      ],
+      "id": "ceaa9ebf-8fd9-4930-99c5-6fa66a60a196",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "hmPf986im8SLBwK6",
+          "name": "avalai"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== 1) بودجه ======\nfunction readBudget() {\n  const names = [\n    '02 - Set | Budget and Bale ID',\n    '01 - Code | Parse budget from message',\n  ];\n  for (const n of names) {\n    try {\n      const v = Number($(n).first().json.budget_toman);\n      if (Number.isFinite(v) && v > 0) return v;\n    } catch (e) {}\n  }\n  throw new Error('budget_toman not found in node 02 or 01');\n}\nconst budget = readBudget();\n\nfunction num(v) {\n  const n = Number(v);\n  return Number.isFinite(n) ? n : 0;\n}\n\n// ====== 2) کالاهای فیلترشده از نود 10 ======\nlet rawList = [];\ntry {\n  const agg = $('10 - Aggregate | Products list').first().json || {};\n  if (Array.isArray(agg.products)) rawList = agg.products;\n  else if (Array.isArray(agg.data)) rawList = agg.data;\n  else {\n    const firstArray = Object.values(agg).find(v => Array.isArray(v));\n    if (firstArray) rawList = firstArray;\n  }\n} catch (e) {\n  rawList = [];\n}\n\nconst products = rawList.map(p => {\n  let rating = num(p.rating !== undefined ? p.rating : p.rate);\n  if (rating > 5) rating = rating / 20;\n  let url = String(p.product_url || p.url || p.link || p.uri || '');\n  if (url.startsWith('/')) url = 'https://www.digikala.com' + url;\n  return {\n    id: String(p.product_id !== undefined ? p.product_id : (p.id || '')),\n    title: String(p.title || p.title_fa || p.name || '').trim(),\n    price: num(p.price_toman !== undefined ? p.price_toman : (p.price !== undefined ? p.price : p.selling_price)),\n    discount: num(p.discount_percent !== undefined ? p.discount_percent : p.discount),\n    rating: Math.round(rating * 10) / 10,\n    url: url,\n  };\n}).filter(p => p.id && p.title && p.price > 0 && p.price <= budget);\n\n// ====== 3) خروجی AI ======\nlet aiPicks = [];\nlet aiNote = '';\nlet usedFallback = false;\n\ntry {\n  let txt = String($input.first().json.output || '').trim();\n  txt = txt.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n  const a = txt.indexOf('{');\n  const b = txt.lastIndexOf('}');\n  if (a >= 0 && b > a) txt = txt.slice(a, b + 1);\n  const parsed = JSON.parse(txt);\n  aiPicks = Array.isArray(parsed.picks) ? parsed.picks : [];\n  aiNote = typeof parsed.note === 'string' ? parsed.note : '';\n} catch (e) {\n  usedFallback = true;\n}\n\nfunction clean(s, max) {\n  s = String(s || '').trim();\n  if (!s || s.length > max) return '';\n  if (/[0-9۰-۹٠-٩]/.test(s)) return '';\n  return s;\n}\n\nconst levels = { good: 3, ok: 2, caution: 1 };\nfunction capVerdict(v, rating) {\n  let lv = levels[v] || 2;\n  if (!rating) lv = 1;\n  else if (rating < 4) lv = Math.min(lv, 2);\n  return lv === 3 ? 'good' : lv === 2 ? 'ok' : 'caution';\n}\n\n// ====== 4) انتخاب نهایی (حداکثر 3) ======\nlet picks = [];\nconst used = new Set();\nfor (const ap of aiPicks) {\n  const p = products.find(x => x.id === String(ap.product_id));\n  if (!p || used.has(p.id)) continue;\n  used.add(p.id);\n  picks.push({\n    p: p,\n    reason: clean(ap.reason, 140),\n    advantage: clean(ap.advantage, 140),\n    verdict: capVerdict(ap.verdict, p.rating),\n  });\n  if (picks.length === 3) break;\n}\n\nif (picks.length === 0 && products.length > 0) {\n  usedFallback = true;\n  const score = p => p.discount * (p.rating >= 3.5 ? 1 : p.rating > 0 ? 0.5 : 0.3);\n  picks = products\n    .slice()\n    .sort((x, y) => score(y) - score(x))\n    .slice(0, 3)\n    .map(p => ({ p: p, reason: '', advantage: '', verdict: capVerdict('ok', p.rating) }));\n}\n\n// ====== 5) ساخت پیام ======\nconst fa = n => Number(n).toLocaleString('fa-IR');\nconst medals = ['🥇', '🥈', '🥉'];\nconst verdictText = {\n  good: '✅ خرید منطقی است',\n  ok: '🟡 قابل قبول، با بررسی بخرید',\n  caution: '⚠️ با احتیاط (نظر کاربران کم یا ضعیف است)',\n};\nconst now = new Date().toLocaleString('fa-IR', { timeZone: 'Asia/Tehran' });\n\nconst lines = [];\nlines.push('🛒 شکارچی تخفیف دیجی‌کالا');\nlines.push('💰 بودجه شما: ' + fa(budget) + ' تومان');\nlines.push('🕒 ' + now);\nlines.push('');\n\nif (picks.length === 0) {\n  lines.push('😕 در شگفت‌انگیزهای فعلی کالایی در بودجه شما پیدا نشد.');\n  try {\n    const all = $('08 - Read products').all().map(i => i.json);\n    const over = all\n      .map(i => ({\n        title: String(i.title || i.title_fa || i.name || ''),\n        price: num(i.price_toman !== undefined ? i.price_toman : (i.price !== undefined ? i.price : i.selling_price)),\n      }))\n      .filter(i => i.price > budget && i.title)\n      .sort((x, y) => x.price - y.price)[0];\n    if (over) {\n      lines.push('');\n      lines.push('💡 ارزان‌ترین گزینه بالاتر از بودجه:');\n      lines.push(over.title);\n      lines.push('قیمت: ' + fa(over.price) + ' تومان');\n      lines.push('(حدود ' + fa(over.price - budget) + ' تومان بیشتر از بودجه شما)');\n    }\n  } catch (e) {}\n  lines.push('');\n  lines.push('می‌توانید بودجه بیشتری بفرستید تا دوباره جست‌وجو کنم.');\n} else {\n  picks.forEach((k, i) => {\n    const p = k.p;\n    lines.push(medals[i] + ' ' + p.title);\n    lines.push('💵 قیمت: ' + fa(p.price) + ' تومان | 🔻 تخفیف: ' + fa(p.discount) + '٪');\n    lines.push(p.rating ? '⭐ امتیاز: ' + fa(p.rating) + ' از ۵' : '⭐ امتیاز: ثبت نشده');\n    if (k.reason) lines.push('📌 چرا: ' + k.reason);\n    if (k.advantage) lines.push('🆚 برتری: ' + k.advantage);\n    lines.push('🧾 نظر: ' + verdictText[k.verdict]);\n    if (p.url) lines.push('🔗 ' + p.url);\n    lines.push('');\n  });\n  const note = clean(aiNote, 160);\n  if (note) {\n    lines.push('📝 ' + note);\n    lines.push('');\n  }\n}\n\nlines.push('ℹ️ تخفیف بالا لزوماً به معنی ارزش خرید نیست؛ قبل از خرید قیمت و نظر کاربران را در دیجی‌کالا بررسی کنید.');\n\nlet message = lines.join('\\n');\nif (message.length > 3900) message = message.slice(0, 3900);\n\n// ====== 6) خروجی ======\nreturn [\n  {\n    json: {\n      sendable: true,\n      run_id: new Date().toISOString(),\n      send_status: 'pending',\n      ai_report: message,\n      budget_toman: budget,\n      candidates: products.length,\n      picks_count: picks.length,\n      ai_json_ok: !usedFallback,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        112
+      ],
+      "id": "ce0b95a6-c7be-4510-a743-62f306b50d86",
+      "name": "12 - Prepare Bale Message"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        -224
+      ],
+      "id": "cc391e8d-18f9-4771-8a66-6a55dcefedee",
+      "name": "When clicking ‘Execute workflow’",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://tapi.bale.ai/bot73241700:90ssRohYZTZMhGGpegQevCZ2glIici0-Drc/setWebhook",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "https://hasanimahi.app.n8n.cloud/webhook/bale-digikala"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -896,
+        -224
+      ],
+      "id": "4d0ac806-6368-4431-a2fe-90d56b277cde",
+      "name": "HTTP Request",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bale-digikala",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -1120,
+        208
+      ],
+      "id": "e7622e08-6a91-4f19-9ba5-f85ecc3f1e0b",
+      "name": "00 - Bale Webhook | New message",
+      "webhookId": "d6afb3f5-8e0b-4b8d-8dbd-5c76885928af"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "digikala_bale_users",
+        "columns": {
+          "column": [
+            {
+              "name": "chat_id"
+            },
+            {
+              "name": "username"
+            },
+            {
+              "name": "budget_toman",
+              "type": "number"
+            },
+            {
+              "name": "status"
+            },
+            {
+              "name": "last_message"
+            },
+            {
+              "name": "last_run_id"
+            },
+            {
+              "name": "last_sent_at"
+            },
+            {
+              "name": "error_message"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -896,
+        208
+      ],
+      "id": "2fbfe495-ae11-41b5-97f1-1ac2c185ec1f",
+      "name": "S2 - Data table | Create digikala_bale_users"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('00 - Bale Webhook | New message').first().json.body.message.chat.id }}",
+        "text": "سلام 👋 به شکارچی تخفیف دیجی‌کالا خوش آمدید!  من از بین شگفت‌انگیزهای امروز، بهترین پیشنهادها را برای شما پیدا می‌کنم. لطفاً بودجه‌تان را به تومان بفرستید، مثلاً: 2000000 یا: 2 میلیون",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ],
+      "id": "23bc4dac-be1c-4f17-a519-44c6befde490",
+      "name": "Send a text message",
+      "webhookId": "5262f799-48ca-44fd-aef2-5e4ec58fb062",
+      "credentials": {
+        "telegramApi": {
+          "id": "gGKXvG5uvusiwnNh",
+          "name": "digikala-hunter"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== 1) خواندن پیام از وب‌هوک ======\nconst body = $('00 - Bale Webhook | New message').first().json.body || {};\nconst msg = body.message || {};\n\nconst chatId = msg.chat && msg.chat.id !== undefined ? String(msg.chat.id) : '';\nconst rawText = String(msg.text || '').trim();\n\n// ====== 2) نام کاربر ======\nconst fromName = [msg.from && msg.from.first_name, msg.from && msg.from.last_name]\n  .filter(Boolean).join(' ');\nconst chatName = [msg.chat && msg.chat.first_name, msg.chat && msg.chat.last_name]\n  .filter(Boolean).join(' ');\n\nconst username = [\n  msg.from && msg.from.username,\n  msg.chat && msg.chat.username,\n  fromName,\n  chatName,\n].find(x => x && String(x).trim()) || '';\n\n// ====== 3) تشخیص بودجه ======\n// اعداد فارسی و عربی -> انگلیسی، حذف ویرگول و فاصله\nconst faDigits = '۰۱۲۳۴۵۶۷۸۹';\nconst arDigits = '٠١٢٣٤٥٦٧٨٩';\n\nconst t = rawText\n  .replace(/[۰-۹٠-٩]/g, d => {\n    const i = faDigits.indexOf(d);\n    return String(i >= 0 ? i : arDigits.indexOf(d));\n  })\n  .replace(/[,،٬\\s]/g, '');\n\nlet budget = 0;\nconst m = t.match(/^(\\d+(?:\\.\\d+)?)(میلیون|ملیون|هزار)?(تومان|تومن)?$/);\nif (m) {\n  let n = Number(m[1]);\n  if (m[2] === 'میلیون' || m[2] === 'ملیون') n *= 1000000;\n  else if (m[2] === 'هزار') n *= 1000;\n  budget = Math.round(n);\n}\n\n// بودجه معقول: بین ۵۰ هزار تا ۵۰۰ میلیون تومان\nconst valid = budget >= 50000 && budget <= 500000000;\n\n// ====== 4) خروجی ======\nreturn [\n  {\n    json: {\n      chat_id: chatId,\n      username: username,\n      last_message: rawText,\n      budget_toman: valid ? budget : null,\n      budget_valid: valid,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        208
+      ],
+      "id": "405eaaa1-e3ae-4e6e-8703-994be9bff49e",
+      "name": "01 - Code | Parse budget from message"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "10e1ad6b-2494-442a-b31c-9593d7910d7a",
+              "leftValue": "={{ $('01 - Code | Parse budget from message').first().json.budget_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -224,
+        208
+      ],
+      "id": "f891cd6f-ffec-4a86-8d27-0383c350852c",
+      "name": "01b - IF | Budget valid?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4d2d2d44-e44a-4d2b-b8dc-d2fd2a013ccf",
+              "name": "budget_toman\t",
+              "value": "={{ $('01 - Code | Parse budget from message').first().json.budget_toman }}",
+              "type": "number"
+            },
+            {
+              "id": "09dbe402-9e55-4307-97d4-99c71e518dbf",
+              "name": "bale_chat_id\t",
+              "value": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        0,
+        112
+      ],
+      "id": "de9c8131-c9fa-4382-ad64-2f3e8f370bdb",
+      "name": "02 - Set | Budget and Bale ID"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "llJldVtRPeWGrXkl",
+          "mode": "list",
+          "cachedResultName": "digikala_bale_users",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/llJldVtRPeWGrXkl"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $json.chat_id }}",
+            "username": "={{ $json.username }}",
+            "last_message": "={{ $json.last_message }}",
+            "budget_toman": "={{ $json.budget_toman }}",
+            "status": "={{ $('01 - Code | Parse budget from message').first().json.budget_valid ? 'pending' : 'waiting_budget' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "budget_toman",
+              "displayName": "budget_toman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_message",
+              "displayName": "last_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_run_id",
+              "displayName": "last_run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_sent_at",
+              "displayName": "last_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -448,
+        208
+      ],
+      "id": "d61da0f5-3686-4419-98a4-31c111c652b9",
+      "name": "01a - Data table | Upsert user",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "858494c4-17d0-4ad9-b3df-a8e644172e2e",
+              "leftValue": "={{ Number($json.price_toman) }}",
+              "rightValue": "={{ $('01 - Code | Parse budget from message').first().json.budget_toman }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "ce165a23-a470-43aa-a9b2-f60bfc1ebb67",
+              "leftValue": "={{ Number($json.price_toman) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        112
+      ],
+      "id": "1ced81bb-b18f-4ec0-baf6-e50aa5641028",
+      "name": "09 - Filter | Under budget",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "gQClJebmxp2JUbTa",
+          "mode": "list",
+          "cachedResultName": "class_dk_easy_offers",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/gQClJebmxp2JUbTa"
+        },
+        "matchType": "allConditions",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        112
+      ],
+      "id": "07ee40df-e54e-41a8-a0d0-1bddd5d561d7",
+      "name": "08 - Read products",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "llJldVtRPeWGrXkl",
+          "mode": "list",
+          "cachedResultName": "digikala_bale_users",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/llJldVtRPeWGrXkl"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}",
+            "username": "=",
+            "budget_toman": "={{ $('01 - Code | Parse budget from message').first().json.budget_toman }}",
+            "last_run_id": "={{ $('12 - Prepare Bale Message').first().json.run_id }}",
+            "status": "pending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "budget_toman",
+              "displayName": "budget_toman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_message",
+              "displayName": "last_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_run_id",
+              "displayName": "last_run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_sent_at",
+              "displayName": "last_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1472,
+        112
+      ],
+      "id": "057aea4a-0a04-4bca-824f-923b9357ef8e",
+      "name": "13 - Data table | Log pending",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "products",
+        "include": "specifiedFields",
+        "fieldsToInclude": "product_id,title,price_toman,discount_percent,rating,product_url",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        672,
+        112
+      ],
+      "id": "1717eae0-a83a-47c0-9793-b86a3c3f36f7",
+      "name": "10 - Aggregate | Products list"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}",
+        "text": "={{ $('12 - Prepare Bale Message').first().json.ai_report }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1696,
+        112
+      ],
+      "id": "d9b04c1a-020b-40dc-86a6-62663d288ba4",
+      "name": "14 - Telegram | Send Bale report",
+      "webhookId": "283cb08e-25f2-430b-ab30-a0706eb926aa",
+      "credentials": {
+        "telegramApi": {
+          "id": "gGKXvG5uvusiwnNh",
+          "name": "digikala-hunter"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "llJldVtRPeWGrXkl",
+          "mode": "list",
+          "cachedResultName": "digikala_bale_users",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/llJldVtRPeWGrXkl"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "failed",
+            "chat_id": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}",
+            "error_message": "={{ $json.error?.message || $json.error || 'send failed' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "budget_toman",
+              "displayName": "budget_toman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_message",
+              "displayName": "last_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_run_id",
+              "displayName": "last_run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_sent_at",
+              "displayName": "last_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        208
+      ],
+      "id": "01e22d00-426e-47b0-916f-33a32e100bb9",
+      "name": "16 - Data table | Log failed"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "llJldVtRPeWGrXkl",
+          "mode": "list",
+          "cachedResultName": "digikala_bale_users",
+          "cachedResultUrl": "/projects/G5zsTnj2hkTgRfiG/datatables/llJldVtRPeWGrXkl"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chat_id",
+              "keyValue": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chat_id": "={{ $('01 - Code | Parse budget from message').first().json.chat_id }}",
+            "status": "sent",
+            "last_sent_at": "={{ $now.setZone('Asia/Tehran').toFormat('yyyy-MM-dd HH:mm:ss') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "budget_toman",
+              "displayName": "budget_toman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_message",
+              "displayName": "last_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_run_id",
+              "displayName": "last_run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_sent_at",
+              "displayName": "last_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        16
+      ],
+      "id": "7fbcb807-c169-4154-baf2-8f56676b46ff",
+      "name": "15 - Data table | Log sent",
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "11 - AI Agent | Recommend": {
+      "main": [
+        [
+          {
+            "node": "12 - Prepare Bale Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "11 - AI Agent | Recommend",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12 - Prepare Bale Message": {
+      "main": [
+        [
+          {
+            "node": "13 - Data table | Log pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "00 - Bale Webhook | New message": {
+      "main": [
+        [
+          {
+            "node": "S2 - Data table | Create digikala_bale_users",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "S2 - Data table | Create digikala_bale_users": {
+      "main": [
+        [
+          {
+            "node": "01 - Code | Parse budget from message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 - Code | Parse budget from message": {
+      "main": [
+        [
+          {
+            "node": "01a - Data table | Upsert user",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01b - IF | Budget valid?": {
+      "main": [
+        [
+          {
+            "node": "02 - Set | Budget and Bale ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 - Set | Budget and Bale ID": {
+      "main": [
+        [
+          {
+            "node": "08 - Read products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01a - Data table | Upsert user": {
+      "main": [
+        [
+          {
+            "node": "01b - IF | Budget valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        []
+      ]
+    },
+    "09 - Filter | Under budget": {
+      "main": [
+        [
+          {
+            "node": "10 - Aggregate | Products list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 - Read products": {
+      "main": [
+        [
+          {
+            "node": "09 - Filter | Under budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10 - Aggregate | Products list": {
+      "main": [
+        [
+          {
+            "node": "11 - AI Agent | Recommend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "13 - Data table | Log pending": {
+      "main": [
+        [
+          {
+            "node": "14 - Telegram | Send Bale report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "14 - Telegram | Send Bale report": {
+      "main": [
+        [
+          {
+            "node": "15 - Data table | Log sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "16 - Data table | Log failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "15 - Data table | Log sent": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "748da1b8-b5b0-497c-866e-2d5cd75b1cb5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8c9ede47b845c857073d183a5bab56d27c163bd53edc166a405cf44747b960aa"
+  },
+  "nodeGroups": [],
+  "id": "eagbN9kaW9S6gvPo",
+  "tags": []
+}
