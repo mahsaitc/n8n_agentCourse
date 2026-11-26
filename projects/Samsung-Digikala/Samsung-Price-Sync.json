@@ -1,0 +1,699 @@
+{
+  "name": "Samsung-Price-Sync",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6e42ea95-3554-494e-a8e9-d4f387ea00d4",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -496,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.digikala.com/discovery/api/v2/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "samsung a56"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "8ca954ad-7edf-43e7-a55b-46d85ba015e6",
+      "name": "Get CDN Cookie",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -272,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.digikala.com/discovery/api/v2/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "columns_per_page",
+              "value": "4"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            },
+            {
+              "name": "q",
+              "value": "Samsung A56"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "fa-IR,fa;q=0.9,en;q=0.8"
+            },
+            {
+              "name": "Cookie",
+              "value": "={{ [].concat($json.headers['set-cookie'] || []).map(c => c.split(';')[0]).join('; ') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7af502d-6f93-40b4-9a84-60e5993b3f1d",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -48,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Digikala Samsung Phone Extractor\n// n8n Code Node\n// Mode: Run Once for All Items\n\nconst root = $input.first()?.json;\n\nif (!root) {\n  throw new Error('No input data received');\n}\n\n// بررسی ساختار اصلی پاسخ API\nconst outerWidgets = root.data?.widgets;\n\nif (!Array.isArray(outerWidgets)) {\n  throw new Error('API response structure is invalid: data.widgets not found');\n}\n\n// پیدا کردن ویجت‌های جستجو و استخراج ویجت‌های محصول\nconst productWidgets = [];\n\nfor (const outer of outerWidgets) {\n  const innerWidgets = outer.data?.widgets;\n\n  if (!Array.isArray(innerWidgets)) continue;\n\n  for (const widget of innerWidgets) {\n    if (widget.type === 'product' && widget.data) {\n      productWidgets.push(widget.data);\n    }\n  }\n}\n\nif (productWidgets.length === 0) {\n  throw new Error('No product widgets found in API response');\n}\n\nconst result = [];\nconst processedVariants = new Set();\n\nfor (const product of productWidgets) {\n\n  // اطلاعات تنوع پیش‌فرض محصول\n  const variant = product.default_variant;\n\n  if (!variant) continue;\n\n  const variantId = variant.id;\n\n  // جلوگیری از ثبت محصول تکراری\n  if (!variantId || processedVariants.has(variantId)) continue;\n\n  // اطلاعات موجودی و قیمت\n  const stock = Number(variant.marketable_stock ?? 0);\n  const price = Number(variant.price?.selling_price ?? 0);\n  const originalPrice = Number(\n    variant.price?.rrp_price ?? price\n  );\n\n  // فقط محصولات قابل خرید و دارای قیمت معتبر\n  if (\n    variant.status !== 'marketable' ||\n    stock <= 0 ||\n    price <= 0\n  ) {\n    continue;\n  }\n\n  processedVariants.add(variantId);\n\n  // محاسبه درصد تخفیف\n  const reportedDiscount = Number(\n    variant.price?.discount_percent ||\n    variant.exact_discount_percent ||\n    variant.discount_percent ||\n    0\n  );\n\n  const discountPercent = reportedDiscount > 0\n    ? reportedDiscount\n    : (\n        originalPrice > price && originalPrice > 0\n          ? Math.round(\n              ((originalPrice - price) / originalPrice) * 100\n            )\n          : 0\n      );\n\n  // امتیاز و تعداد نظرات محصول\n  const rating = Number(\n    product.rating?.rate ||\n    variant.statistics?.total_rate ||\n    variant.rate ||\n    0\n  );\n\n  const ratingCount = Number(\n    product.rating?.count ||\n    variant.statistics?.total_count ||\n    0\n  );\n\n  // آدرس محصول\n  const productUri = product.url?.uri || null;\n\n  const productUrl = productUri\n    ? (\n        productUri.startsWith('http')\n          ? productUri\n          : `https://www.digikala.com${productUri}`\n      )\n    : null;\n\n  // تصویر اصلی محصول\n  const imageUrl =\n    product.images?.main?.url?.[0] ||\n    null;\n\n  // ساخت خروجی\n  result.push({\n    json: {\n      product_id: product.id,\n      variant_id: variantId,\n\n      title: product.title_fa || '',\n      variant_title: variant.title || '',\n\n      brand: product.data_layer?.brand || '',\n\n      price: price,\n      original_price: originalPrice,\n      discount_percent: discountPercent,\n\n      stock: stock,\n      status: variant.status,\n\n      rating: rating,\n      rating_count: ratingCount,\n\n      seller: variant.seller?.title || '',\n      warranty: variant.warranty?.title_fa || '',\n      color: variant.color?.title || '',\n\n      image_url: imageUrl,\n      url: productUrl\n    }\n  });\n}\n\n// خروجی نهایی\nreturn result;\n"
+      },
+      "id": "958221ab-b1f7-4122-a04c-d2d3ca7a7690",
+      "name": "Extract-Samsung-Products",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  const p = item.json;\n\n  const now = new Date().toISOString();\n\n  return {\n    json: {\n      variant_id: Number(p.variant_id),\n      product_id: Number(p.product_id),\n\n      title: p.title || '',\n      variant_title: p.variant_title || '',\n\n      brand: p.brand || 'سامسونگ',\n\n      color: p.color || null,\n      warranty: p.warranty || null,\n      seller: p.seller || null,\n\n      price: Number(p.price || 0),\n      original_price: Number(p.original_price || 0),\n      discount_percent: Number(p.discount_percent || 0),\n\n      stock: Number(p.stock || 0),\n      status: p.status || 'marketable',\n\n      rating: p.rating == null ? null : Number(p.rating),\n      rating_count: Number(p.rating_count || 0),\n\n      image_url: p.image_url || null,\n\n      // نام فیلد در جدول PostgreSQL\n      product_url: p.url || p.product_url || null,\n\n      is_available:\n        p.status === 'marketable' &&\n        Number(p.stock) > 0 &&\n        Number(p.price) > 0,\n\n      updated_at: now,\n      last_checked_at: now\n    }\n  };\n});\n"
+      },
+      "id": "963bdd14-d366-4e3b-aad7-7405c3127d70",
+      "name": "Prepare-Database-Records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "samsung_phones",
+          "mode": "list",
+          "cachedResultName": "samsung_phones"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "is_available": false
+          },
+          "matchingColumns": [
+            "variant_id"
+          ],
+          "schema": [
+            {
+              "id": "variant_id",
+              "displayName": "variant_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "product_id",
+              "displayName": "product_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "variant_title",
+              "displayName": "variant_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "brand",
+              "displayName": "brand",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "model_name",
+              "displayName": "model_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "ram_gb",
+              "displayName": "ram_gb",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "storage_gb",
+              "displayName": "storage_gb",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "color",
+              "displayName": "color",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "warranty",
+              "displayName": "warranty",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "seller",
+              "displayName": "seller",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "price",
+              "displayName": "price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "original_price",
+              "displayName": "original_price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "discount_percent",
+              "displayName": "discount_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "stock",
+              "displayName": "stock",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "rating_count",
+              "displayName": "rating_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "image_url",
+              "displayName": "image_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "product_url",
+              "displayName": "product_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "specifications",
+              "displayName": "specifications",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "raw_data",
+              "displayName": "raw_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "is_available",
+              "displayName": "is_available",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "last_checked_at",
+              "displayName": "last_checked_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "outputColumns": [
+            "variant_id",
+            "price",
+            "original_price",
+            "discount_percent",
+            "stock"
+          ]
+        }
+      },
+      "id": "6ec93713-2b2a-4247-bfe2-2ce60c7282bc",
+      "name": "Insert or update rows in a table",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        640,
+        32
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "7QANLUuO5mFETYcL",
+          "name": "neon_postgre"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "samsung_price_history",
+          "mode": "list",
+          "cachedResultName": "samsung_price_history"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "variant_id",
+              "displayName": "variant_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "price",
+              "displayName": "price",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "original_price",
+              "displayName": "original_price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "discount_percent",
+              "displayName": "discount_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stock",
+              "displayName": "stock",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recorded_at",
+              "displayName": "recorded_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "queryBatching": "independently"
+        }
+      },
+      "id": "48a1c761-5132-4f4d-b6e1-1cde8d3debc0",
+      "name": "Insert-Samsung-Price-History",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        864,
+        32
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "7QANLUuO5mFETYcL",
+          "name": "neon_postgre"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    product_id,\n    MAX(title) AS product_title,\n    COUNT(*) AS variant_count,\n    MAX(ram_gb) AS ram_gb,\n    MAX(storage_gb) AS storage_gb,\n    MAX(last_checked_at) AS last_checked_at\nFROM public.samsung_phones\nWHERE specifications <> '{}'::jsonb\n  AND specifications <> '[]'::jsonb\nGROUP BY product_id\nORDER BY last_checked_at DESC;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        -496,
+        352
+      ],
+      "id": "e0097f64-0f13-4122-b3f7-8fe4c6445417",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "7QANLUuO5mFETYcL",
+          "name": "neon_postgre"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -496,
+        -128
+      ],
+      "id": "79e50219-2013-4c66-9932-b9c7d5c3b8f3",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get CDN Cookie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CDN Cookie": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Extract-Samsung-Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract-Samsung-Products": {
+      "main": [
+        [
+          {
+            "node": "Prepare-Database-Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare-Database-Records": {
+      "main": [
+        [
+          {
+            "node": "Insert or update rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert or update rows in a table": {
+      "main": [
+        [
+          {
+            "node": "Insert-Samsung-Price-History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get CDN Cookie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9b3d63c3-8ba3-46aa-97a2-ed452b2b0f71",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "dbd2bab7f7180ffaf531c15c76ae4e8aca8abf697bc4143d25a58c6799e02f4c"
+  },
+  "nodeGroups": [],
+  "id": "c6jBEehRtpPkOt5m",
+  "tags": []
+}

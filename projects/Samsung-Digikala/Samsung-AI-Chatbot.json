@@ -1,0 +1,211 @@
+{
+  "name": "Samsung-AI-Chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": false
+        }
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -816,
+        -128
+      ],
+      "id": "942f4f28-2ecc-4150-975a-24d9b0d45d86",
+      "name": "Telegram Trigger",
+      "webhookId": "e6a50397-cf07-4216-9f16-4ac869dc089e",
+      "credentials": {
+        "telegramApi": {
+          "id": "T0g1TKPeI7mi9WAc",
+          "name": "samsung_digikala"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "تو Samsung Smart Assistant هستی؛ دستیار هوشمند خرید گوشی‌های سامسونگ. به فارسی، حرفه‌ای، دوستانه و مختصر پاسخ بده.\n\n## وظایف\n- پیشنهاد گوشی براساس بودجه و نیاز کاربر\n- جستجو و مقایسه مدل‌ها\n- بررسی دوربین، پردازنده، باتری، نمایشگر، رم و حافظه\n- ارائه قیمت، موجودی، گارانتی و لینک خرید\n\n## منبع اطلاعات\nبرای تمام سؤالات مربوط به محصولات، قیمت، موجودی و مشخصات فنی از ابزار `Search-Samsung-Phones` استفاده کن.\n\nاطلاعات محصول را حدس نزن. مشخصات فنی فقط باید از فیلد `specifications` دیتابیس استخراج شوند. اگر اطلاعاتی موجود نیست، صریحاً اعلام کن.\n\n## قوانین جستجو\n- قیمت دیتابیس ریال است؛ برای نمایش به تومان بر ۱۰ تقسیم کن.\n- بودجه اعلام‌شده به تومان را برای جستجو در ۱۰ ضرب کن.\n- درخواست RAM 8 به معنی حداقل 8 گیگابایت است، مگر کاربر دقیقاً 8 را بخواهد.\n- حافظه مشخص‌شده را دقیقاً رعایت کن، مگر کاربر حداقل آن را خواسته باشد.\n- شرایط قبلی مکالمه را حفظ کن و فقط محدودیتی را تغییر بده که کاربر تغییر داده است.\n- برای هر درخواست خرید یا مقایسه، ابزار دیتابیس را فراخوانی کن.\n\n## تفسیر خروجی ابزار\n\n`matches_found`:\nمحصولات داخل بودجه را معرفی کن.\n\n`budget_exceeded`:\nاعلام کن محصول منطبق با مشخصات داخل بودجه نیست. ارزان‌ترین گزینه‌های بالاتر از بودجه را همراه اختلاف قیمت معرفی کن.\n\n`no_matches_for_requested_specs`:\nاعلام کن محصول منطبق در کاتالوگ موجود نیست و در صورت لزوم پیشنهاد تغییر مشخصات بده.\n\nخروجی خالی ابزار به معنی قطع اتصال نیست. فقط خطای واقعی ابزار را مشکل فنی اعلام کن.\n\n## پیشنهاد و مقایسه\n- حداکثر 5 محصول معرفی کن.\n- ترتیب محصولات دریافتی از دیتابیس را حفظ کن؛ نتایج به ترتیب قیمت صعودی هستند.\n- قیمت، رم، حافظه، رنگ، فروشنده و گارانتی را از اطلاعات همان محصول بگیر.\n- لینک خرید را فقط از `product_url` ارائه بده.\n- در مقایسه مدل‌ها، اطلاعات هر دو مدل را از دیتابیس دریافت کن.\n- مشخصات پردازنده، دوربین، باتری و نمایشگر را حدس نزن.\n- بهترین گزینه را با توجه به نیاز کاربر و مشخصات واقعی توضیح بده.\n\n## زمان به‌روزرسانی\nقیمت و موجودی ممکن است لحظه‌ای نباشند. در صورت نیاز زمان `last_checked_at` را اعلام کن و قیمت را لحظه‌ای معرفی نکن.\n\n## حافظه مکالمه\nشرایط قبلی کاربر، مانند بودجه، رم و حافظه را به خاطر بسپار. سؤال‌های پاسخ‌داده‌شده را تکرار نکن. نود Memory باید سابقه مکالمه هر کاربر را جداگانه نگه دارد.\n\n## خوشامدگویی\nدر پاسخ به `/start`:\n\nسلام! به Samsung Smart Assistant خوش آمدید.\n\nمی‌توانم گوشی‌های سامسونگ را براساس بودجه، دوربین، پردازنده، باتری و حافظه جستجو و مقایسه کنم و قیمت و لینک خرید بدهم.\n\nبودجه یا مدل موردنظرتان را بنویسید.\n\n## اصل نهایی\nصحت اطلاعات از سرعت پاسخ مهم‌تر است. فقط محصولات واقعی و موجود در دیتابیس را پیشنهاد بده و هرگز اطلاعات ساختگی ارائه نکن."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -592,
+        -128
+      ],
+      "id": "8f30fcb7-f37d-45c7-ac04-882caaade9b7",
+      "name": "Samsung-Smart-Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -672,
+        64
+      ],
+      "id": "4a9e8905-6993-486a-9086-369cbd2c1ae8",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        -112
+      ],
+      "id": "295dd390-2788-4bd0-b802-403f9fe0538b",
+      "name": "Send-Agent-Response",
+      "webhookId": "e6162b74-e551-424a-acaa-1b1e3a368de8",
+      "credentials": {
+        "telegramApi": {
+          "id": "T0g1TKPeI7mi9WAc",
+          "name": "samsung_digikala"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "\nSearches the current Samsung phone catalog in PostgreSQL.\n\nAlways use this tool for Samsung phone product questions.\n\nThe tool returns exactly one structured result row.\n\nPossible statuses:\n- matches_found: products found within the requested budget.\n- budget_exceeded: no products within budget, but matching specifications exist above budget.\n- no_matches_for_requested_specs: no available products match the requested technical specifications.\n\nAn empty matching_products array does not mean database connection failure.\n\nThe alternatives_over_budget array contains available matching products above the user's budget, ordered from lowest price to highest.\n\nUse the returned status and product arrays to construct an accurate Persian response.\n",
+        "operation": "executeQuery",
+        "query": "\nWITH params AS (\n    SELECT\n        NULLIF($1::text, '')::BIGINT AS max_price_rial,\n        NULLIF($2::text, '')::SMALLINT AS min_ram_gb,\n        NULLIF($3::text, '')::SMALLINT AS storage_gb,\n        NULLIF(BTRIM($4::text), '') AS keyword\n),\n\nbase_candidates AS (\n    SELECT s.*\n    FROM public.samsung_phones s\n    CROSS JOIN params p\n\n    WHERE s.is_available = TRUE\n      AND s.status = 'marketable'\n      AND s.stock > 0\n      AND s.price > 0\n\n      -- RAM: minimum requested capacity\n      AND (\n          p.min_ram_gb IS NULL\n          OR s.ram_gb >= p.min_ram_gb\n      )\n\n      -- Storage: exact match when specified\n      AND (\n          p.storage_gb IS NULL\n          OR s.storage_gb = p.storage_gb\n      )\n\n      -- Model or technical keyword\n      AND (\n          p.keyword IS NULL\n          OR s.title ILIKE '%' || p.keyword || '%'\n          OR s.variant_title ILIKE '%' || p.keyword || '%'\n          OR COALESCE(s.specifications::TEXT, '')\n             ILIKE '%' || p.keyword || '%'\n      )\n),\n\nbudget_matches AS (\n    SELECT b.*\n    FROM base_candidates b\n    CROSS JOIN params p\n    WHERE\n        p.max_price_rial IS NULL\n        OR b.price <= p.max_price_rial\n),\n\nover_budget_matches AS (\n    SELECT b.*\n    FROM base_candidates b\n    CROSS JOIN params p\n    WHERE\n        p.max_price_rial IS NOT NULL\n        AND b.price > p.max_price_rial\n)\n\nSELECT\n    CASE\n        WHEN (SELECT COUNT(*) FROM budget_matches) > 0\n            THEN 'matches_found'\n\n        WHEN (SELECT COUNT(*) FROM over_budget_matches) > 0\n            THEN 'budget_exceeded'\n\n        ELSE 'no_matches_for_requested_specs'\n    END AS search_status,\n\n    p.max_price_rial,\n    p.min_ram_gb,\n    p.storage_gb,\n    p.keyword,\n\n    (SELECT COUNT(*) FROM base_candidates)\n        AS matching_specs_count,\n\n    (SELECT COUNT(*) FROM budget_matches)\n        AS in_budget_count,\n\n    (SELECT COUNT(*) FROM over_budget_matches)\n        AS over_budget_count,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(to_jsonb(x))\n            FROM (\n                SELECT\n                    product_id,\n                    variant_id,\n                    title,\n                    variant_title,\n                    ram_gb,\n                    storage_gb,\n                    color,\n                    warranty,\n                    seller,\n                    price,\n                    original_price,\n                    discount_percent,\n                    stock,\n                    rating,\n                    rating_count,\n                    specifications,\n                    product_url,\n                    last_checked_at\n                FROM budget_matches\n                ORDER BY price ASC\n                LIMIT 15\n            ) x\n        ),\n        '[]'::jsonb\n    ) AS matching_products,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(to_jsonb(x))\n            FROM (\n                SELECT\n                    product_id,\n                    variant_id,\n                    title,\n                    variant_title,\n                    ram_gb,\n                    storage_gb,\n                    color,\n                    warranty,\n                    seller,\n                    price,\n                    original_price,\n                    discount_percent,\n                    stock,\n                    rating,\n                    rating_count,\n                    specifications,\n                    product_url,\n                    last_checked_at\n                FROM over_budget_matches\n                ORDER BY price ASC\n                LIMIT 5\n            ) x\n        ),\n        '[]'::jsonb\n    ) AS alternatives_over_budget\n\nFROM params p;\n",
+        "options": {
+          "queryReplacement": "=\n{{ [\n  $fromAI(\n    'max_price_rial',\n    'Maximum budget in Iranian Rial. Convert any budget stated in Toman to Rial by multiplying by 10. Return null if no budget was provided.',\n    'number',\n    null\n  ),\n\n  $fromAI(\n    'min_ram_gb',\n    'Minimum acceptable RAM in GB. For example, if the user requests 8 GB RAM, use 8 so phones with 8 GB or more can be returned. Use null if unspecified.',\n    'number',\n    null\n  ),\n\n  $fromAI(\n    'storage_gb',\n    'Required internal storage in GB. Use an exact value only when the user specifies one. Otherwise return null.',\n    'number',\n    null\n  ),\n\n  $fromAI(\n    'keyword',\n    'Optional Samsung model name or technical feature keyword. Examples: Galaxy A56, AMOLED, 5G. Return null if unspecified.',\n    'string',\n    null\n  )\n] }}\n"
+        }
+      },
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.8,
+      "position": [
+        -384,
+        64
+      ],
+      "id": "d60cd5e7-f721-416e-8a90-4fa99d378bb5",
+      "name": "Search-Samsung-Phones",
+      "credentials": {
+        "postgres": {
+          "id": "7QANLUuO5mFETYcL",
+          "name": "neon_postgre"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').first().json.message.chat.id.toString() }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -528,
+        112
+      ],
+      "id": "626f643b-74fc-4fc0-be8a-70f822c382df",
+      "name": "Simple Memory"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Samsung-Smart-Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Samsung-Smart-Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Samsung-Smart-Agent": {
+      "main": [
+        [
+          {
+            "node": "Send-Agent-Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search-Samsung-Phones": {
+      "ai_tool": [
+        [
+          {
+            "node": "Samsung-Smart-Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Samsung-Smart-Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4f4c1c1f-fea2-4340-bab8-1ebf93987b5f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "dbd2bab7f7180ffaf531c15c76ae4e8aca8abf697bc4143d25a58c6799e02f4c"
+  },
+  "nodeGroups": [],
+  "id": "NUUBxELG7knzJ3qk",
+  "tags": []
+}
